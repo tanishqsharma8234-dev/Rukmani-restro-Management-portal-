@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+
+# TypeScript incremental
+tsconfig.tsbuildinfo
+next-env.d.ts
+
+# Environment / credentials — NEVER commit
+.env
+.env.*
+!.env.example
+
+# Runtime data engine (JSON fallback store — contains live guest data)
+data/
+
+# Logs / OS / editor
+*.log
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,288 @@
+@import "tailwindcss";
+
+/* ============================================================
+   Rukmani Restro & Hotel — Luxury Hospitality Design System
+   Palette: Sunlit Alabaster Ivory · Warm Jaipur Sandstone ·
+            Burnished Heritage Brass · Deep Espresso Ink
+   (100% English Typography: Fraunces Display + Manrope Sans)
+   ============================================================ */
+
+@theme {
+  /* Surface scale (mapped so bg-ink-950 = alabaster canvas, bg-ink-900 = sandstone card) */
+  --color-ink-950: #faf7f2; /* Primary sunlit ivory page background */
+  --color-ink-900: #f2ece1; /* Warm sandstone linen card surface */
+  --color-ink-800: #e8dfd0; /* Soft warm stone surface / pill fill */
+  --color-ink-700: #d5c8b4; /* Refined warm border */
+  --color-ink-600: #b5a48b; /* Muted stone accent */
+
+  /* Ink / Typography scale (mapped so text-sand-50 = deep espresso heading) */
+  --color-sand-50: #1b1612;  /* Primary display & heading espresso */
+  --color-sand-100: #29221c; /* Primary body copy */
+  --color-sand-200: #463b31; /* Secondary editorial copy */
+  --color-sand-300: #6b5c4d; /* Muted captions */
+
+  /* Burnished Heritage Brass / Gold — crisp contrast on ivory & espresso */
+  --color-gold-300: #7d591a; /* Deep antique bronze for text links/badges on light */
+  --color-gold-400: #946b22; /* Rich heritage brass for eyebrows & icons */
+  --color-gold-500: #a67b2c; /* Primary CTA button fill (paired with ivory text) */
+  --color-gold-600: #87621f; /* Hover state */
+
+  /* Rajasthani Terracotta — warm secondary accent */
+  --color-terracotta-400: #b85a38;
+  --color-terracotta-500: #9e4829;
+  --color-terracotta-600: #82391f;
+
+  /* Room-board status colours (portal legend) */
+  --color-status-available: #237a4b; /* GREEN  — clean & available */
+  --color-status-occupied: #2868b5;  /* BLUE   — occupied */
+  --color-status-cleaning: #c23b37;  /* RED    — checkout / cleaning required */
+  --color-status-progress: #c2690a;  /* ORANGE — cleaning in progress */
+  --color-status-reserved: #b88214;  /* YELLOW — reserved / upcoming arrival */
+  --color-status-maintenance: #64748b; /* GREY — maintenance hold */
+
+  /* Typography — English Only */
+  --font-display: "Fraunces", "Georgia", serif;
+  --font-sans: "Manrope", "system-ui", sans-serif;
+
+  /* Premium elevation scale — soft, warm, low-contrast shadows */
+  --shadow-card: 0 1px 2px rgba(27, 22, 18, 0.05), 0 4px 14px rgba(27, 27, 18, 0.06);
+  --shadow-lifted: 0 2px 4px rgba(27, 22, 18, 0.06), 0 12px 28px rgba(27, 22, 18, 0.1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-ink-950);
+  color: var(--color-sand-100);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: var(--color-gold-500);
+  color: #faf7f2;
+}
+
+/* Elegant thin scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-ink-900);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-ink-600);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-gold-500);
+}
+
+/* Reduced motion: disable smooth scrolling & transitions */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Utility: burnished gold gradient for hero & display accents */
+.text-gold-gradient {
+  background: linear-gradient(120deg, #e8c77b, #d4a64a 52%, #f0d596);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Utility: warm sandstone hairline divider */
+.hairline {
+  border-color: color-mix(in srgb, var(--color-ink-700) 75%, transparent);
+}
+
+/* ---- Premium hospitality utilities ---- */
+
+/* Elevated card: warm sandstone surface with a soft layered shadow */
+.card-premium {
+  background: var(--color-ink-900);
+  border: 1px solid color-mix(in srgb, var(--color-ink-700) 70%, transparent);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 180ms ease, transform 180ms ease, border-color 180ms ease;
+}
+.card-premium-hover:hover {
+  box-shadow: var(--shadow-lifted);
+  border-color: color-mix(in srgb, var(--color-gold-500) 55%, transparent);
+}
+
+/* Refined eyebrow label used above every page title */
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--color-gold-400);
+}
+
+/* Stat figure — large display numerals for KPI cards */
+.stat-figure {
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  line-height: 1.15;
+  color: var(--color-sand-50);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Elegant field styling shared by forms */
+.field-input {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--color-ink-700) 80%, transparent);
+  background: var(--color-ink-950);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-sand-50);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.field-input:focus-visible {
+  outline: none;
+  border-color: var(--color-gold-500);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-gold-500) 22%, transparent);
+}
+
+/* ---- Station switching + dashboard transitions (premium 3D SaaS feel) ---- */
+
+/* New dashboard floats forward: soft fade + rise + subtle scale-up */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.page-enter {
+  /* fill mode MUST be "backwards" (not "both"): retaining the final
+     transform via "forwards" would turn this wrapper into the containing
+     block for position:fixed descendants (modals would mis-centre and their
+     veil would cover only the content area instead of the full viewport). */
+  animation: page-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Station panel unfolds from the switcher button with slight 3D perspective */
+@keyframes station-panel-in {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateX(-12deg) translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(900px) rotateX(0deg) translateY(0) scale(1);
+  }
+}
+.station-panel-in {
+  animation: station-panel-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+
+/* Smooth collapse back into the button */
+@keyframes station-panel-out {
+  from {
+    opacity: 1;
+    transform: perspective(900px) rotateX(0deg) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: perspective(900px) rotateX(-10deg) translateY(-6px) scale(0.97);
+  }
+}
+.station-panel-out {
+  animation: station-panel-out 170ms ease-in both;
+  transform-origin: top right;
+}
+
+/* Staggered entrance for each station row inside the panel */
+@keyframes station-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.station-item-in {
+  animation: station-item-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Gentle floating glow for the active-station indicator dot */
+@keyframes station-dot-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-gold-500) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-gold-500) 0%, transparent);
+  }
+}
+.station-dot-active {
+  animation: station-dot-pulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .station-panel-in,
+  .station-panel-out,
+  .station-item-in,
+  .station-dot-active {
+    animation: none;
+  }
+}
+
+/* ---- Premium modal treatment (room inspector, dialogs) ----
+   When a dialog opens, the page behind is replaced by a CLEAN, SOLID canvas
+   fill (no see-through grey wash, no patchy blur over busy content) so the
+   checkout window reads as a proper focused screen. The panel floats in with
+   a soft scale/rise (same motion language as the station switcher). */
+.modal-veil {
+  background: var(--color-ink-900);
+  animation: modal-veil-in 220ms ease-out both;
+}
+
+@keyframes modal-veil-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal-panel {
+  animation: modal-panel-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  box-shadow: var(--shadow-lifted);
+}
+
+@keyframes modal-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-veil,
+  .modal-panel {
+    animation: none;
+  }
+}
