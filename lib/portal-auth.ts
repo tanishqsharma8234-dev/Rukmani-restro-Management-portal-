@@ -196,10 +196,8 @@ export function findStaffByRoleOrPin(opts: {
   email?: string;
   pin?: string;
 }): StaffProfile | null {
-  // 1-click station entry (demo convenience — real session still issued by the server).
-  if (opts.role && !opts.pin && !opts.email) {
-    return STAFF_ACCOUNTS.find((s) => s.role === opts.role && s.isActive) ?? null;
-  }
+  // PIN is MANDATORY — there is no role-only shortcut. Every sign-in and
+  // station switch must present the station's 4-digit PIN.
   return (
     STAFF_ACCOUNTS.find((s) => {
       if (!s.isActive) return false;

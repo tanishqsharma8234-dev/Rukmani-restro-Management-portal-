@@ -21,24 +21,15 @@ export async function GET(req: Request) {
   });
 }
 
-const LoginSchema = z
-  .object({
-    quickRole: z
-      .enum(["owner", "management", "reception", "kitchen", "housekeeping"])
-      .optional(),
-    email: z.string().email().optional(),
-    role: z
-      .enum(["owner", "management", "reception", "kitchen", "housekeeping"])
-      .optional(),
-    // Exactly 4 numeric digits — enforced server-side, not just in the UI.
-    pin: z
-      .string()
-      .regex(/^\d{4}$/, "PIN must be exactly 4 digits.")
-      .optional(),
-  })
-  .refine((v) => v.quickRole || (v.role && v.pin), {
-    message: "Select a role and enter your 4-digit PIN.",
-  });
+const LoginSchema = z.object({
+  email: z.string().email().optional(),
+  role: z.enum(["owner", "management", "reception", "kitchen", "housekeeping"]),
+  // Exactly 4 numeric digits — enforced server-side, not just in the UI.
+  // There is no PIN-less entry path.
+  pin: z
+    .string()
+    .regex(/^\d{4}$/, "PIN must be exactly 4 digits."),
+});
 
 export async function POST(req: Request) {
   try {
@@ -48,13 +39,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid login credentials." }, { status: 400 });
     }
 
-    const staff = parsed.data.quickRole
-      ? findStaffByRoleOrPin({ role: parsed.data.quickRole })
-      : findStaffByRoleOrPin({
-          email: parsed.data.email,
-          role: parsed.data.role,
-          pin: parsed.data.pin,
-        });
+    const staff = findStaffByRoleOrPin({
+      email: parsed.data.email,
+      role: parsed.data.role,
+      pin: parsed.data.pin,
+    });
 
     if (!staff) {
       return NextResponse.json(
@@ -93,6 +82,16 @@ export async function POST(req: Request) {
 
 export async function DELETE() {
   const jar = await cookies();
-  jar.delete({ name: PORTAL_COOKIE_NAME, path: "/" });
+  // Clear with the EXACT attributes used at login (SameSite=None + Secure +
+  // Partitioned) — a bare delete misses partitioned cookies in Chrome and the
+  // session would survive logout. Empty value + maxAge 0 is the reliable form.
+  jar.set(PORTAL_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "none",
+    secure: true,
+    partitioned: true,
+    path: "/",
+    maxAge: 0,
+  });
   return NextResponse.json({ ok: true });
 }

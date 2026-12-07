@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   ExternalLink,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   QrCode,
@@ -115,6 +116,10 @@ export default function PortalShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switchingRole, setSwitchingRole] = useState<StaffRole | null>(null);
   const [stationFading, setStationFading] = useState(false);
+  // Station switching requires the TARGET station's PIN (restored auth).
+  const [pinPromptRole, setPinPromptRole] = useState<StaffRole | null>(null);
+  const [stationPin, setStationPin] = useState("");
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   const allowedNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
 
@@ -136,13 +141,16 @@ export default function PortalShell({
     return () => clearTimeout(t);
   }, [pathname]);
 
-  async function handleSwitchRole(nextRole: StaffRole): Promise<boolean> {
+  async function handleSwitchRole(
+    nextRole: StaffRole,
+    pin: string
+  ): Promise<boolean> {
     if (nextRole === user.role) return false;
     setSwitchingRole(nextRole);
     const res = await portalFetch("/api/portal/auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ quickRole: nextRole }),
+      body: JSON.stringify({ role: nextRole, pin }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data?.sessionToken) {
@@ -158,22 +166,36 @@ export default function PortalShell({
     return false;
   }
 
-  // Animated station switch: panel collapses → current dashboard recedes
-  // (fade + slight 3D push-back) → authenticated role swap → new dashboard
-  // floats forward via the portal template. No page reload anywhere.
+  // Animated station switch, now PIN-gated: selecting a station opens a PIN
+  // prompt for that station; only after the server verifies the PIN does the
+  // panel collapse → dashboard recede → authenticated role swap → new
+  // dashboard float forward via the portal template. No page reload anywhere.
   function handleStationSelect(nextRole: StaffRole) {
     if (nextRole === user.role || switchingRole) return;
+    setSwitchError(null);
+    setStationPin("");
+    setPinPromptRole(nextRole);
+  }
+
+  async function confirmStationSwitch() {
+    const nextRole = pinPromptRole;
+    if (!nextRole || stationPin.length !== 4) return;
     const sameRoute = ROLE_LANDINGS[nextRole] === pathname;
+    const ok = await handleSwitchRole(nextRole, stationPin);
+    if (!ok) {
+      setSwitchError("Incorrect PIN for that station. Please try again.");
+      setStationPin("");
+      return;
+    }
+    setPinPromptRole(null);
+    setStationPin("");
+    setSwitchError(null);
     setStationFading(true);
-    setTimeout(() => {
-      void handleSwitchRole(nextRole).then((ok) => {
-        // Same-route swaps (e.g. Owner↔Management share /portal) never fire a
-        // pathname change, so lift the veil manually; also restore on failure.
-        if (!ok || sameRoute) {
-          setTimeout(() => setStationFading(false), 80);
-        }
-      });
-    }, 240);
+    // Same-route swaps (e.g. Owner↔Management share /portal) never fire a
+    // pathname change, so lift the veil manually after a beat.
+    if (sameRoute) {
+      setTimeout(() => setStationFading(false), 320);
+    }
   }
 
   async function handleSignOut() {
@@ -366,6 +388,88 @@ export default function PortalShell({
           {children}
         </main>
       </div>
+
+      {/* STATION SWITCH PIN GATE — switching stations requires the target
+          station's 4-digit PIN, verified by the server before the swap. */}
+      {pinPromptRole && (
+        <div
+          className="modal-veil fixed inset-0 z-[70] flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPinPromptRole(null);
+              setStationPin("");
+              setSwitchError(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Station PIN required"
+            className="modal-panel w-full max-w-sm rounded-3xl border border-gold-500/25 bg-ink-950 p-6"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-gold-400">
+                  <Lock className="h-3.5 w-3.5" /> Switch Station
+                </p>
+                <h2 className="mt-1 font-display text-2xl text-sand-50">
+                  Enter {pinPromptRole.charAt(0).toUpperCase() + pinPromptRole.slice(1)} PIN
+                </h2>
+                <p className="mt-1 text-xs text-sand-200">
+                  Each station is protected by its own 4-digit PIN.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPinPromptRole(null);
+                  setStationPin("");
+                  setSwitchError(null);
+                }}
+                className="rounded-full border hairline bg-ink-900 p-2 text-sand-200 hover:bg-ink-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void confirmStationSwitch();
+              }}
+              className="mt-5 space-y-3"
+            >
+              <input
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                autoFocus
+                maxLength={4}
+                value={stationPin}
+                onChange={(e) =>
+                  setStationPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+                }
+                placeholder="PIN"
+                aria-label="Station 4-digit PIN"
+                className="w-full rounded-xl border hairline bg-ink-900 px-3 py-3 text-center text-xl font-bold tracking-[0.45em] text-sand-50 placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-sand-300"
+              />
+              {switchError && (
+                <p className="rounded-xl border border-status-cleaning/40 bg-status-cleaning/10 px-3 py-2 text-xs text-status-cleaning">
+                  {switchError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={stationPin.length !== 4 || Boolean(switchingRole)}
+                className="w-full rounded-full bg-gold-500 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#faf7f2] hover:bg-gold-600 disabled:opacity-50"
+              >
+                {switchingRole ? "Verifying…" : "Switch Station"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

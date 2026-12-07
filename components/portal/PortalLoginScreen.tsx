@@ -8,6 +8,7 @@ import {
   ChefHat,
   ClipboardList,
   ExternalLink,
+  Lock,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -72,6 +73,8 @@ export default function PortalLoginScreen({
 }: {
   onSignedIn?: (user: SessionUser) => void;
 }) {
+  const [selectedRole, setSelectedRole] = useState<StaffRole | null>(null);
+  const [pin, setPin] = useState("");
   const [loadingRole, setLoadingRole] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cookieBlockedLanding, setCookieBlockedLanding] = useState<string | null>(null);
@@ -99,7 +102,18 @@ export default function PortalLoginScreen({
     setLoadingRole(null);
   }
 
-  async function signInWithRole(role: StaffRole) {
+  function selectStation(role: StaffRole) {
+    setSelectedRole(role);
+    setPin("");
+    setError(null);
+    setCookieBlockedLanding(null);
+  }
+
+  async function submitPin(role: StaffRole) {
+    if (pin.length !== 4) {
+      setError("Enter your 4-digit station PIN.");
+      return;
+    }
     setError(null);
     setCookieBlockedLanding(null);
     setLoadingRole(role);
@@ -107,11 +121,12 @@ export default function PortalLoginScreen({
       const res = await portalFetch("/api/portal/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quickRole: role }),
+        body: JSON.stringify({ role, pin }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Sign-in failed.");
+        setError(data.error || "Incorrect PIN. Please try again.");
+        setPin("");
         setLoadingRole(null);
         return;
       }
@@ -173,9 +188,9 @@ export default function PortalLoginScreen({
 
         <div className="mt-8">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-gold-400" />
+            <Lock className="h-4 w-4 text-gold-400" />
             <h2 className="text-xs font-semibold uppercase tracking-[0.22em] text-gold-400">
-              Select Your Station to Enter
+              Select Your Station &amp; Enter Its PIN
             </h2>
           </div>
 
@@ -189,10 +204,13 @@ export default function PortalLoginScreen({
             {QUICK_ROLES.map((r) => {
               const Icon = r.icon;
               const busy = loadingRole === r.role;
+              const selected = selectedRole === r.role;
               return (
                 <div
                   key={r.role}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border hairline bg-ink-900 p-5 sm:flex-row sm:items-center"
+                  className={`flex flex-col justify-between gap-4 rounded-2xl border bg-ink-900 p-5 transition sm:flex-row sm:items-center ${
+                    selected ? "border-gold-500/60" : "hairline"
+                  }`}
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -203,24 +221,57 @@ export default function PortalLoginScreen({
                     <p className="text-xs leading-relaxed text-sand-200">{r.access}</p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={Boolean(loadingRole)}
-                    onClick={() => signInWithRole(r.role)}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-xs font-semibold text-[#faf7f2] transition hover:bg-gold-600 disabled:opacity-50"
-                  >
-                    {busy ? "Entering…" : `Enter as ${r.title.split(" ")[0]}`}
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
+                  {selected ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void submitPin(r.role);
+                      }}
+                      className="flex shrink-0 items-center gap-2"
+                    >
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        autoFocus
+                        maxLength={4}
+                        value={pin}
+                        onChange={(e) =>
+                          setPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+                        }
+                        placeholder="PIN"
+                        aria-label={`${r.title} 4-digit PIN`}
+                        className="w-24 rounded-xl border hairline bg-ink-950 px-3 py-2.5 text-center text-lg font-bold tracking-[0.35em] text-sand-50 placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-sand-300"
+                      />
+                      <button
+                        type="submit"
+                        disabled={Boolean(loadingRole) || pin.length !== 4}
+                        className="inline-flex items-center justify-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-xs font-semibold text-[#faf7f2] transition hover:bg-gold-600 disabled:opacity-50"
+                      >
+                        {busy ? "Verifying…" : "Unlock"}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={Boolean(loadingRole)}
+                      onClick={() => selectStation(r.role)}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border hairline bg-ink-950 px-5 py-2.5 text-xs font-semibold text-sand-200 transition hover:bg-ink-800 disabled:opacity-50"
+                    >
+                      Enter as {r.title.split(" ")[0]}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
           </div>
 
           <p className="mt-6 text-[11px] leading-relaxed text-sand-300">
-            Role permissions are enforced on the server API and database RLS — Kitchen
-            stations cannot read billing, tariffs, or guest contact tables even via direct
-            API requests.
+            Every station requires its own 4-digit PIN. Role permissions are enforced
+            on the server API — Kitchen stations cannot read billing, tariffs, or guest
+            contact data even via direct API requests.
           </p>
         </div>
       </div>
