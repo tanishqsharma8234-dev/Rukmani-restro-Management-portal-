@@ -37,8 +37,18 @@ import type {
 } from "./pms-types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
+// Vercel serverless filesystems are read-only except /tmp — when running on
+// Vercel without an explicit PMS_DATA_FILE, fall back to /tmp so demo writes
+// work for the lifetime of a warm instance (Supabase wiring replaces this).
 const STATE_FILE =
-  process.env.PMS_DATA_FILE || path.join(DATA_DIR, "pms-state.json");
+  process.env.PMS_DATA_FILE ||
+  (process.env.VERCEL
+    ? path.join("/tmp", "pms-state.json")
+    : path.join(DATA_DIR, "pms-state.json"));
+// Always mkdir the directory that ACTUALLY contains the state file — using
+// DATA_DIR here would still fail on Vercel's read-only bundle even when the
+// file itself lives in writable /tmp.
+const STATE_DIR = path.dirname(STATE_FILE);
 
 function todayIsoDate(): string {
   return new Date().toISOString().split("T")[0];
@@ -623,8 +633,8 @@ function migrateStateSchema(state: PmsState): { state: PmsState; changed: boolea
 
 export function readPmsState(): PmsState {
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(STATE_DIR)) {
+      fs.mkdirSync(STATE_DIR, { recursive: true });
     }
     if (!fs.existsSync(STATE_FILE)) {
       const seed = createInitialSeedState();
@@ -641,7 +651,7 @@ export function readPmsState(): PmsState {
   } catch {
     const seed = createInitialSeedState();
     try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.mkdirSync(STATE_DIR, { recursive: true });
       fs.writeFileSync(STATE_FILE, JSON.stringify(seed, null, 2), "utf8");
     } catch {
       // ignore read-only fs fallback
@@ -651,8 +661,8 @@ export function readPmsState(): PmsState {
 }
 
 export function writePmsState(state: PmsState): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(STATE_DIR)) {
+    fs.mkdirSync(STATE_DIR, { recursive: true });
   }
   const tmp = `${STATE_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2), "utf8");

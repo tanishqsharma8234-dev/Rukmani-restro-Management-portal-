@@ -75,7 +75,19 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json({ ok: true, user: sessionUser, sessionToken: token });
-  } catch {
+  } catch (err) {
+    // Surface HOST CONFIGURATION errors distinctly so a missing env var is
+    // diagnosable from the browser instead of a generic 500. Never leaks
+    // secrets — only the fact that the variable is absent.
+    if (err instanceof Error && err.message.includes("PORTAL_SESSION_SECRET")) {
+      return NextResponse.json(
+        {
+          error:
+            "Server configuration error: PORTAL_SESSION_SECRET is not set on the host. Add it in Vercel → Settings → Environment Variables (Production), then Redeploy.",
+        },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ error: "Authentication failed." }, { status: 500 });
   }
 }
