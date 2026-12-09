@@ -59,6 +59,9 @@ const CreateQrOrderSchema = z.object({
   tableCode: z.string().trim().min(2).max(12),
   customerName: z.string().trim().max(80).optional(),
   customerNote: z.string().trim().max(300).optional(),
+  // Idempotency key from the customer device — repeated submits (double-tap,
+  // flaky network retry) with the same token return the original order.
+  clientToken: z.string().trim().min(8).max(64).optional(),
   items: z
     .array(
       z.object({
@@ -88,6 +91,7 @@ export async function POST(req: Request) {
       items: parsed.data.items,
       autoApprove: false,
       actorRole: "guest",
+      clientToken: parsed.data.clientToken,
     });
 
     return NextResponse.json({ ok: true, order });

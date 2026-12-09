@@ -78,7 +78,7 @@ const NAV_ITEMS: NavItem[] = [
     href: "/portal/qr-codes",
     label: "QR Standees",
     icon: QrCode,
-    roles: ["owner", "management", "reception"],
+    roles: ["owner", "management"],
   },
   {
     href: "/portal/settings",

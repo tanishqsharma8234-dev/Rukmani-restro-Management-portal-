@@ -180,6 +180,9 @@ export interface OrderRecord {
   servedAt?: string;
   billedAt?: string;
   billId?: string;
+  /** Idempotency key from the customer's device — prevents duplicate orders
+   *  from double-taps / retries (deduped server-side within a time window). */
+  clientToken?: string;
 }
 
 export interface OrderTimerState {

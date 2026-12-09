@@ -23,7 +23,7 @@ export default async function OrderPage({
           QR Code Not Recognised ({tableCode})
         </h1>
         <p className="mt-2 text-sm text-sand-200">
-          Valid restaurant codes are <strong>T1 – T8</strong> and in-room codes are{" "}
+          Valid restaurant codes are <strong>T1 – T16</strong> and in-room codes are{" "}
           <strong>R101 – R309</strong>.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">

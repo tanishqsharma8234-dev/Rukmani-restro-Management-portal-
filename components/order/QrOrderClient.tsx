@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -153,6 +153,10 @@ export default function QrOrderClient({
   const [customerName, setCustomerName] = useState("");
   const [customerNote, setCustomerNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Per-cart idempotency key — regenerated after each successful order.
+  const clientTokenRef = useRef<string>(
+    typeof crypto !== "undefined" ? crypto.randomUUID() : `ct-${Date.now()}`
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justSubmittedOrder, setJustSubmittedOrder] = useState<string | null>(null);
 
@@ -292,6 +296,9 @@ export default function QrOrderClient({
           tableCode: initialTable.code,
           customerName: customerName.trim() || undefined,
           customerNote: customerNote.trim() || undefined,
+          // Idempotency key: survives double-taps/retries — the server returns
+          // the original order instead of placing it twice.
+          clientToken: clientTokenRef.current,
           items: cartEntries.map((c) => ({
             itemId: c.item.id,
             qty: c.qty,
@@ -310,6 +317,8 @@ export default function QrOrderClient({
       setCustomerNote("");
       setDrawerOpen(false);
       setJustSubmittedOrder(body.order?.orderNumber || "Order");
+      // New token for the NEXT distinct order (the placed one is done).
+      clientTokenRef.current = crypto.randomUUID();
       setSubmitting(false);
       await refreshLiveStatus();
     } catch {

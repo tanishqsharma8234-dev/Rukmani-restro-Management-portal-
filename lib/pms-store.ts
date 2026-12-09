@@ -237,7 +237,8 @@ function createInitialSeedState(): PmsState {
   }));
 
   const tables: TableRecord[] = [
-    ...Array.from({ length: 8 }, (_, i) => ({
+    // 16 restaurant tables (owner directive: expanded from 8).
+    ...Array.from({ length: 16 }, (_, i) => ({
       code: `T${i + 1}`,
       label: `Table ${i + 1}`,
       type: "restaurant" as const,
@@ -480,7 +481,7 @@ function createInitialSeedState(): PmsState {
 }
 
 
-const CURRENT_SCHEMA_VERSION = 4;
+const CURRENT_SCHEMA_VERSION = 5;
 
 /**
  * Legacy room-number map (schema < 3): old continuous 101-118 numbering →
@@ -620,6 +621,36 @@ function migrateStateSchema(state: PmsState): { state: PmsState; changed: boolea
           changed = true;
         }
       }
+    }
+  }
+
+  // 3. Expand restaurant tables to T1–T16 (schema v5). Idempotent — only
+  //    missing codes are inserted; existing tables/orders are untouched.
+  for (let i = 1; i <= 16; i++) {
+    const code = `T${i}`;
+    if (!state.tables.some((t) => t.code === code)) {
+      state.tables.push({
+        code,
+        label: `Table ${i}`,
+        type: "restaurant",
+        isActive: true,
+      });
+      changed = true;
+    }
+  }
+
+  // 4. Ensure every room has its R<code> QR target (room-service ordering).
+  for (const room of state.rooms) {
+    const code = `R${room.number}`;
+    if (!state.tables.some((t) => t.code === code)) {
+      state.tables.push({
+        code,
+        label: `Room ${room.number}`,
+        type: "room",
+        roomNumber: room.number,
+        isActive: true,
+      });
+      changed = true;
     }
   }
 
@@ -1133,6 +1164,7 @@ export function createOrderInStore(input: {
   autoApprove?: boolean;
   actorName?: string;
   actorRole?: StaffRole | "guest";
+  clientToken?: string;
 }): OrderRecord {
   const state = readPmsState();
   const normalizedCode = input.tableCode.trim().toUpperCase();
@@ -1142,6 +1174,19 @@ export function createOrderInStore(input: {
   }
   if (!input.items.length) {
     throw new Error("Please add at least one item to place an order.");
+  }
+
+  // Idempotency: a double-tap / network retry from the same device reuses the
+  // same clientToken — return the original order instead of duplicating it.
+  if (input.clientToken) {
+    const dupeCutoff = Date.now() - 15 * 60_000;
+    const existing = state.orders.find(
+      (o) =>
+        o.clientToken === input.clientToken &&
+        o.tableCode === table.code &&
+        new Date(o.createdAt).getTime() >= dupeCutoff
+    );
+    if (existing) return existing;
   }
 
   const orderItems: OrderItemRecord[] = input.items.map((reqItem, idx) => {
@@ -1176,6 +1221,7 @@ export function createOrderInStore(input: {
     items: orderItems,
     customerName: input.customerName?.trim() || undefined,
     customerNote: input.customerNote?.trim() || undefined,
+    clientToken: input.clientToken?.trim() || undefined,
     subtotal,
     createdAt: now,
     updatedAt: now,
