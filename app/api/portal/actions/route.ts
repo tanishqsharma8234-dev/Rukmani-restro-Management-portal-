@@ -17,6 +17,7 @@ import {
   updateOrderStatusInStore,
   upsertMenuItemInStore,
 } from "@/lib/pms-store";
+import { mirrorOrderStatusToSupabase, mirrorOrderToSupabase } from "@/lib/supabase-orders";
 import type {
   BillPaymentMode,
   BookingSource,
@@ -208,6 +209,7 @@ export async function POST(req: Request) {
           actorName: user.fullName,
           actorRole: user.role,
         });
+        void mirrorOrderToSupabase(order);
         return NextResponse.json({ ok: true, order });
       }
 
@@ -218,6 +220,8 @@ export async function POST(req: Request) {
           actorName: user.fullName,
           actorRole: user.role,
         });
+        // Status-only mirror: never rebuilds items → race-safe.
+        void mirrorOrderStatusToSupabase(order);
         return NextResponse.json({ ok: true, order });
       }
 

@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createOrderInStore, readPmsState } from "@/lib/pms-store";
 import { reconcileOrderTimers, snapshotOrderTimers } from "@/lib/order-timers";
+import {
+  mirrorOrderToSupabase,
+  supabaseConfigured,
+} from "@/lib/supabase-orders";
 
 export const dynamic = "force-dynamic";
 
@@ -94,7 +98,16 @@ export async function POST(req: Request) {
       clientToken: parsed.data.clientToken,
     });
 
-    return NextResponse.json({ ok: true, order });
+    // Persist to Supabase (durable record). The portal store stays the live
+    // read-model; failure to mirror never loses the customer's order.
+    const persistedToSupabase = await mirrorOrderToSupabase(order);
+
+    return NextResponse.json({
+      ok: true,
+      order,
+      persistedToSupabase,
+      supabaseConfigured: supabaseConfigured(),
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Could not place order." },
