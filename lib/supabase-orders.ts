@@ -16,8 +16,8 @@
 
 import type { OrderRecord } from "./pms-types";
 
-const SUPA_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
-const SUPA_KEY = process.env.SUPABASE_SECRET_KEY || "";
+const SUPA_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+const SUPA_KEY = (process.env.SUPABASE_SECRET_KEY || "").trim();
 
 export function supabaseConfigured(): boolean {
   return Boolean(SUPA_URL && SUPA_KEY);
