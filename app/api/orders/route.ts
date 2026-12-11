@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createOrderInStore, readPmsState } from "@/lib/pms-store";
+import { createOrderInStore, ensureFreshPmsState, readPmsState, withPmsStateTxn } from "@/lib/pms-store";
 import { reconcileOrderTimers, snapshotOrderTimers } from "@/lib/order-timers";
 import {
   mirrorOrderToSupabase,
@@ -14,6 +14,7 @@ export async function GET(req: Request) {
   const tableCode = searchParams.get("tableCode")?.trim().toUpperCase();
   const orderId = searchParams.get("orderId")?.trim();
 
+  await ensureFreshPmsState();
   const state = readPmsState();
   reconcileOrderTimers(state.orders);
   const serverTime = Date.now();
@@ -88,15 +89,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const order = createOrderInStore({
-      tableCode: parsed.data.tableCode,
-      customerName: parsed.data.customerName,
-      customerNote: parsed.data.customerNote,
-      items: parsed.data.items,
-      autoApprove: false,
-      actorRole: "guest",
-      clientToken: parsed.data.clientToken,
-    });
+    const order = await withPmsStateTxn(() =>
+      createOrderInStore({
+        tableCode: parsed.data.tableCode,
+        customerName: parsed.data.customerName,
+        customerNote: parsed.data.customerNote,
+        items: parsed.data.items,
+        autoApprove: false,
+        actorRole: "guest",
+        clientToken: parsed.data.clientToken,
+      })
+    );
 
     // Persist to Supabase (durable record). The portal store stays the live
     // read-model; failure to mirror never loses the customer's order.

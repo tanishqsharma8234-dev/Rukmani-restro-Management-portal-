@@ -1,4 +1,4 @@
-import { readPmsState } from "@/lib/pms-store";
+import { ensureFreshPmsState, readPmsState } from "@/lib/pms-store";
 import { reconcileOrderTimers, snapshotOrderTimers } from "@/lib/order-timers";
 
 export const dynamic = "force-dynamic";
@@ -36,8 +36,14 @@ export async function GET(req: Request) {
     start(controller) {
       const push = () => {
         if (closed) return;
-        try {
-          const state = readPmsState();
+        // Refresh from the shared backend so customer tracking reflects staff
+        // actions performed on other instances (cloud mode).
+        void ensureFreshPmsState()
+          .catch(() => {})
+          .finally(() => {
+            if (closed) return;
+            try {
+              const state = readPmsState();
           reconcileOrderTimers(state.orders);
           const serverTime = Date.now();
 
@@ -70,9 +76,10 @@ export async function GET(req: Request) {
           controller.enqueue(
             encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
           );
-        } catch {
-          // transient read error — keep the stream alive, next tick retries
-        }
+            } catch {
+              // transient read error — keep the stream alive, next tick retries
+            }
+          });
       };
 
       push(); // immediate first frame

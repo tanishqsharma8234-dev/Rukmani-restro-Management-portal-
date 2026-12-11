@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUserFromRequest } from "@/lib/portal-auth";
-import { deriveRoomBoard, readPmsState } from "@/lib/pms-store";
+import { deriveRoomBoard, ensureFreshPmsState, readPmsState } from "@/lib/pms-store";
 import { reconcileOrderTimers, snapshotOrderTimers } from "@/lib/order-timers";
 
 export async function GET(req: Request) {
@@ -9,6 +9,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized. Please sign in." }, { status: 401 });
   }
 
+  // Always serve the freshest persisted state (Supabase cloud doc or file).
+  await ensureFreshPmsState();
   const state = readPmsState();
   // Keep the temporary in-memory prep timers aligned with live order statuses,
   // then share the anchor with every client (no financial data involved).

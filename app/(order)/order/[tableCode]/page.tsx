@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 import QrOrderClient from "@/components/order/QrOrderClient";
-import { getActiveOrdersForTable, readPmsState } from "@/lib/pms-store";
+import { ensureFreshPmsState, getActiveOrdersForTable, readPmsState } from "@/lib/pms-store";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,7 @@ export default async function OrderPage({
 }) {
   const { tableCode } = await params;
   const normalized = tableCode.trim().toUpperCase();
+  await ensureFreshPmsState();
   const state = readPmsState();
   const table = state.tables.find((t) => t.code.toUpperCase() === normalized && t.isActive);
 

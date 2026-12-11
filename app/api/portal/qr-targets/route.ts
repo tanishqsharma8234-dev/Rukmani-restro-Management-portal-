@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUserFromRequest } from "@/lib/portal-auth";
-import { readPmsState } from "@/lib/pms-store";
+import { ensureFreshPmsState, readPmsState } from "@/lib/pms-store";
 import { allQrTargets, qrBaseUrl, qrUrlFor } from "@/lib/qr-targets";
 import { supabaseConfigured } from "@/lib/supabase-orders";
 
@@ -15,6 +15,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
+  await ensureFreshPmsState();
   const state = readPmsState();
   const roomNumbers = state.rooms.map((r) => r.number);
   const targets = allQrTargets(roomNumbers)

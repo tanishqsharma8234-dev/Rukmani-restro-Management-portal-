@@ -16,6 +16,7 @@ import {
   updateFeedbackStatusInStore,
   updateOrderStatusInStore,
   upsertMenuItemInStore,
+  withPmsStateTxn,
 } from "@/lib/pms-store";
 import { mirrorOrderStatusToSupabase, mirrorOrderToSupabase } from "@/lib/supabase-orders";
 import type {
@@ -96,7 +97,12 @@ export async function POST(req: Request) {
       );
     }
 
-    switch (action) {
+    // All mutations run inside a version-checked transaction: fresh read →
+    // validated business logic → atomic persist (Supabase when configured).
+    // Concurrent-update conflicts retry against the newest state; business
+    // rule violations throw straight to the 400 handler below.
+    return await withPmsStateTxn(() => {
+      switch (action) {
       case "check_in": {
         const stay = checkInGuestInStore({
           roomNumber: String(body.roomNumber),
@@ -336,7 +342,8 @@ export async function POST(req: Request) {
           { error: `Unsupported action: ${action}` },
           { status: 400 }
         );
-    }
+      }
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Operation failed." },

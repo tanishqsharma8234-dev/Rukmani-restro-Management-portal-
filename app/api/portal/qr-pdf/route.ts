@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { getSessionUserFromRequest } from "@/lib/portal-auth";
-import { readPmsState } from "@/lib/pms-store";
+import { ensureFreshPmsState, readPmsState } from "@/lib/pms-store";
 import { allQrTargets, qrBaseUrl, qrUrlFor } from "@/lib/qr-targets";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +23,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Only owner/management can export QR codes." }, { status: 403 });
   }
 
+  await ensureFreshPmsState();
   const state = readPmsState();
   const targets = allQrTargets(state.rooms.map((r) => r.number)).filter((t) => {
     const rec = state.tables.find((x) => x.code === t.code);

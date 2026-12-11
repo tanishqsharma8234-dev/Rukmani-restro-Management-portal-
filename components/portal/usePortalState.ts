@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionUser } from "@/lib/portal-auth";
-import { portalFetch } from "./client-session";
+import { getPortalToken, portalFetch } from "./client-session";
 import type {
   AuditLogRecord,
   BillRecord,
@@ -73,6 +73,43 @@ export function usePortalState(pollIntervalMs = 5000) {
       clearInterval(interval);
     };
   }, [refresh, pollIntervalMs]);
+
+  // ── Live multi-staff sync ──────────────────────────────────────────────
+  // Subscribe to the staff SSE channel: any change to the shared PMS state
+  // (including actions by OTHER signed-in staff, detected via the Supabase
+  // document version) triggers an immediate refetch. The polling loop above
+  // remains as a fallback. EventSource auto-reconnects; on every reconnect
+  // the server pushes the current fingerprint, and we refresh on `open` so
+  // nothing is missed after a network drop. Cleaned up on unmount.
+  const eventsRef = useRef<EventSource | null>(null);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof EventSource === "undefined") return;
+    let es: EventSource | null = null;
+    try {
+      const token = getPortalToken();
+      const url = token
+        ? `/api/portal/events?session=${encodeURIComponent(token)}`
+        : "/api/portal/events";
+      es = new EventSource(url);
+      eventsRef.current = es;
+      es.onmessage = () => {
+        void refresh();
+      };
+      es.onopen = () => {
+        // Fresh fingerprint arrives on (re)connect — sync up after drops.
+        void refresh();
+      };
+      es.onerror = () => {
+        // EventSource retries automatically; polling covers the gap.
+      };
+    } catch {
+      // SSE unsupported — polling fallback already active
+    }
+    return () => {
+      es?.close();
+      eventsRef.current = null;
+    };
+  }, [refresh]);
 
   const runAction = useCallback(
     async <T = Record<string, unknown>>(

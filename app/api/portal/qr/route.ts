@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { getSessionUserFromRequest } from "@/lib/portal-auth";
-import { readPmsState } from "@/lib/pms-store";
+import { ensureFreshPmsState, readPmsState } from "@/lib/pms-store";
 import { qrUrlFor } from "@/lib/qr-targets";
 
 /**
@@ -31,6 +31,7 @@ export async function GET(req: Request) {
   let fileTag = "custom";
   const code = searchParams.get("code")?.trim().toUpperCase();
   if (code) {
+    await ensureFreshPmsState();
     const state = readPmsState();
     const table = state.tables.find((t) => t.code === code && t.isActive);
     if (!table) {

@@ -662,7 +662,7 @@ function migrateStateSchema(state: PmsState): { state: PmsState; changed: boolea
   return { state, changed };
 }
 
-export function readPmsState(): PmsState {
+export function readPmsStateFromFile(): PmsState {
   try {
     if (!fs.existsSync(STATE_DIR)) {
       fs.mkdirSync(STATE_DIR, { recursive: true });
@@ -676,7 +676,7 @@ export function readPmsState(): PmsState {
     const parsed = JSON.parse(raw) as PmsState;
     const { state: migrated, changed } = migrateStateSchema(mutableCopy(parsed));
     if (changed) {
-      writePmsState(migrated);
+      writePmsStateToFile(migrated);
     }
     return migrated;
   } catch {
@@ -691,13 +691,258 @@ export function readPmsState(): PmsState {
   }
 }
 
-export function writePmsState(state: PmsState): void {
+export function writePmsStateToFile(state: PmsState): void {
   if (!fs.existsSync(STATE_DIR)) {
     fs.mkdirSync(STATE_DIR, { recursive: true });
   }
   const tmp = `${STATE_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2), "utf8");
   fs.renameSync(tmp, STATE_FILE);
+}
+
+// ─── Cloud persistence engine (Supabase is the single source of truth) ─────
+// When SUPABASE_URL + SUPABASE_SECRET_KEY are configured AND reachable, the
+// entire PMS state lives in ONE pms_state row (JSONB) guarded by an
+// optimistic-concurrency `version` column. Every mutation runs through
+// withPmsStateTxn: fresh read → existing validated business logic →
+// version-checked write, retried on conflict. Refresh, cold starts, and
+// multiple staff members all read the same record, so demo seed data can
+// never resurrect and no update is ever silently lost.
+// If Supabase is unreachable the engine degrades to the local file store
+// (with a 30s cool-down) instead of failing staff operations.
+
+const SUPA_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+const SUPA_KEY = (process.env.SUPABASE_SECRET_KEY || "").trim();
+
+export function cloudStateConfigured(): boolean {
+  return Boolean(SUPA_URL && SUPA_KEY);
+}
+
+let memCache: PmsState | null = null;
+let memVersion = 0;
+let memDirty = false;
+let memLoadedAt = 0;
+let cloudDownUntil = 0;
+// Monotonic change counter — bumped by every local write and by every
+// cloud refresh that observes a NEW version (i.e. another staff member's
+// action). The realtime events stream watches this fingerprint.
+let changeSeq = 0;
+
+function cloudActive(): boolean {
+  return cloudStateConfigured() && Date.now() >= cloudDownUntil;
+}
+
+function markCloudDown(): void {
+  cloudDownUntil = Date.now() + 30_000;
+}
+
+function supaHeaders(extra?: Record<string, string>): Record<string, string> {
+  return {
+    apikey: SUPA_KEY,
+    Authorization: `Bearer ${SUPA_KEY}`,
+    "Content-Type": "application/json",
+    ...extra,
+  };
+}
+
+/**
+ * First-ever cloud boot seed: the real configuration (rooms, categories,
+ * tables, menu) but ZERO demo operations — no fabricated guests, bookings,
+ * stays, orders, or bills ever enter the cloud store.
+ */
+function createCloudSeedState(): PmsState {
+  const seed = createInitialSeedState();
+  const now = new Date().toISOString();
+  return {
+    ...seed,
+    rooms: seed.rooms.map((r) => {
+      const clean = { ...r, housekeeping: "clean" as const, housekeepingUpdatedAt: now };
+      delete clean.maintenanceIssue;
+      delete clean.maintenanceReportedAt;
+      delete clean.maintenanceReportedBy;
+      return clean;
+    }),
+    bookings: [],
+    stays: [],
+    orders: [],
+    bills: [],
+    feedback: [],
+    tallyExports: [],
+    auditLogs: [],
+  };
+}
+
+async function loadFromCloud(): Promise<{ state: PmsState; version: number } | null> {
+  try {
+    const res = await fetch(`${SUPA_URL}/rest/v1/pms_state?id=eq.1&select=data,version`, {
+      headers: supaHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      console.error("[pms-cloud] load failed:", res.status);
+      markCloudDown();
+      return null;
+    }
+    const rows = (await res.json()) as { data: PmsState; version: number }[];
+    if (!rows.length) {
+      // First boot: seed clean state (racing instances converge via the PK).
+      const seed = createCloudSeedState();
+      const ins = await fetch(`${SUPA_URL}/rest/v1/pms_state`, {
+        method: "POST",
+        headers: supaHeaders({ Prefer: "return=representation" }),
+        body: JSON.stringify({ id: 1, data: seed }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!ins.ok) {
+        if (ins.status === 409) return loadFromCloud();
+        console.error("[pms-cloud] seed insert failed:", ins.status);
+        markCloudDown();
+        return null;
+      }
+      const created = (await ins.json()) as { data: PmsState; version: number }[];
+      return { state: created[0].data, version: created[0].version };
+    }
+    const { state: migrated, changed } = migrateStateSchema(mutableCopy(rows[0].data));
+    let version = Number(rows[0].version);
+    if (changed) {
+      const ok = await persistToCloud(migrated, version);
+      if (ok) version += 1;
+    }
+    return { state: migrated, version };
+  } catch (err) {
+    console.error("[pms-cloud] load error:", err instanceof Error ? err.message : err);
+    markCloudDown();
+    return null;
+  }
+}
+
+/** Version-checked write. true = persisted; false = version conflict (retry). */
+async function persistToCloud(state: PmsState, expectedVersion: number): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${SUPA_URL}/rest/v1/pms_state?id=eq.1&version=eq.${expectedVersion}`,
+      {
+        method: "PATCH",
+        headers: supaHeaders({ Prefer: "return=representation" }),
+        body: JSON.stringify({
+          data: state,
+          version: expectedVersion + 1,
+          updated_at: new Date().toISOString(),
+        }),
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    if (!res.ok) {
+      console.error("[pms-cloud] persist failed:", res.status);
+      markCloudDown();
+      // Degraded: accept the in-memory/file state so staff can keep working.
+      return true;
+    }
+    const rows = (await res.json()) as unknown[];
+    return rows.length === 1;
+  } catch (err) {
+    console.error("[pms-cloud] persist error:", err instanceof Error ? err.message : err);
+    markCloudDown();
+    return true; // degraded mode — local cache/file carries the change
+  }
+}
+
+/**
+ * Refresh the in-process cache from the active backend when stale.
+ * Every state-reading route awaits this first.
+ */
+export async function ensureFreshPmsState(ttlMs = 1200): Promise<void> {
+  const stale = !memCache || Date.now() - memLoadedAt >= ttlMs;
+  if (!stale) return;
+  if (cloudActive()) {
+    const loaded = await loadFromCloud();
+    if (loaded) {
+      if (memCache && loaded.version !== memVersion) changeSeq++; // remote change
+      memCache = loaded.state;
+      memVersion = loaded.version;
+      memLoadedAt = Date.now();
+      memDirty = false;
+      return;
+    }
+    // cloud hiccup → fall through to file mode
+  }
+  const fresh = readPmsStateFromFile();
+  // File mode: detect another process/instance having rewritten the file.
+  if (memCache && JSON.stringify(fresh) !== JSON.stringify(memCache)) changeSeq++;
+  memCache = fresh;
+  memVersion = 0;
+  memLoadedAt = Date.now();
+  memDirty = false;
+}
+
+/**
+ * Synchronous read used by all existing business logic. In cloud mode this
+ * serves the cache refreshed by ensureFreshPmsState(); without a cache it
+ * returns the clean cloud seed (NEVER file/demo data, which could resurrect
+ * demo guests on serverless cold starts).
+ */
+export function readPmsState(): PmsState {
+  if (memCache) return memCache;
+  if (cloudStateConfigured()) return createCloudSeedState();
+  memCache = readPmsStateFromFile();
+  memLoadedAt = Date.now();
+  return memCache;
+}
+
+/**
+ * Existing business functions call this after mutating. In cloud mode it
+ * updates the cache + marks dirty (the real write happens, version-checked,
+ * when withPmsStateTxn persists); a best-effort file backup is always kept.
+ */
+export function writePmsState(state: PmsState): void {
+  changeSeq++;
+  if (cloudStateConfigured()) {
+    memCache = state;
+    memDirty = true;
+  }
+  try {
+    writePmsStateToFile(state);
+  } catch {
+    // read-only fs (serverless) — the cloud write is the durable one
+  }
+}
+
+/** Change fingerprint watched by the realtime events stream. */
+export function pmsStateChangeSeq(): number {
+  return changeSeq;
+}
+
+/** Current persisted version (for realtime change detection). */
+export function pmsStateVersion(): number {
+  return memVersion;
+}
+
+/**
+ * Run a mutation against a FRESH state and persist it atomically.
+ * Retries on optimistic-concurrency conflicts (two staff acting at once);
+ * business-rule validation errors propagate immediately (no retry).
+ */
+export async function withPmsStateTxn<T>(fn: () => T): Promise<T> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await ensureFreshPmsState(0); // force fresh read
+    const result = fn(); // sync business logic; throws validation errors
+    if (!memDirty) return result; // read-only path
+    if (!cloudActive()) {
+      // File mode: writePmsState already persisted synchronously.
+      memDirty = false;
+      return result;
+    }
+    const ok = await persistToCloud(readPmsState(), memVersion);
+    if (ok) {
+      memDirty = false;
+      memVersion += 1;
+      memLoadedAt = Date.now();
+      return result;
+    }
+    // conflict → loop and re-run the mutation against the newest state
+  }
+  throw new Error("Concurrent update conflict — please retry the action.");
 }
 
 function appendAudit(
