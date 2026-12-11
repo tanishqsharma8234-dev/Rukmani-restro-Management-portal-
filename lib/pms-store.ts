@@ -663,13 +663,22 @@ function migrateStateSchema(state: PmsState): { state: PmsState; changed: boolea
 }
 
 export function readPmsStateFromFile(): PmsState {
+  // When Supabase cloud state is configured, the local file is only a
+  // backup — a missing/corrupt file must NEVER resurrect demo guests, so
+  // fall back to the clean cloud seed (real rooms/menu, zero operations).
+  const fallbackSeed = (): PmsState =>
+    cloudStateConfigured() ? createCloudSeedState() : createInitialSeedState();
   try {
     if (!fs.existsSync(STATE_DIR)) {
       fs.mkdirSync(STATE_DIR, { recursive: true });
     }
     if (!fs.existsSync(STATE_FILE)) {
-      const seed = createInitialSeedState();
-      fs.writeFileSync(STATE_FILE, JSON.stringify(seed, null, 2), "utf8");
+      const seed = fallbackSeed();
+      try {
+        fs.writeFileSync(STATE_FILE, JSON.stringify(seed, null, 2), "utf8");
+      } catch {
+        // read-only fs (serverless) — in-memory seed is enough
+      }
       return seed;
     }
     const raw = fs.readFileSync(STATE_FILE, "utf8");
@@ -680,7 +689,7 @@ export function readPmsStateFromFile(): PmsState {
     }
     return migrated;
   } catch {
-    const seed = createInitialSeedState();
+    const seed = fallbackSeed();
     try {
       fs.mkdirSync(STATE_DIR, { recursive: true });
       fs.writeFileSync(STATE_FILE, JSON.stringify(seed, null, 2), "utf8");
