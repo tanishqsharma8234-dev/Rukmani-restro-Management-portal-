@@ -56,7 +56,6 @@ export default function PortalSettingsAndInboxPage() {
   const [editingRoomNum, setEditingRoomNum] = useState<string | null>(null);
   const [targetCategory, setTargetCategory] = useState<RoomCategorySlug>("executive-ac");
   const [residentName, setResidentName] = useState("");
-  const [pgOccupied, setPgOccupied] = useState(false);
   const [confirmArmed, setConfirmArmed] = useState(false);
 
   // Add new dish state
@@ -73,7 +72,6 @@ export default function PortalSettingsAndInboxPage() {
     setTargetCategory(currentSlug);
     const current = snapshot?.roomBoard.find((r) => r.room.number === roomNumber);
     setResidentName(current?.room.residentName ?? "");
-    setPgOccupied(Boolean(current?.room.pgOccupied));
     setConfirmArmed(false);
     setErrMsg(null);
   }
@@ -93,7 +91,7 @@ export default function PortalSettingsAndInboxPage() {
       action: "change_room_category",
       roomNumber: editingRoomNum,
       categorySlug: targetCategory,
-      ...(targetCategory === "monthly-pg" ? { residentName, pgOccupied } : {}),
+      ...(targetCategory === "monthly-pg" ? { residentName, pgOccupied: true } : {}),
     });
     if (!res.ok) {
       setErrMsg(res.error);
@@ -103,7 +101,7 @@ export default function PortalSettingsAndInboxPage() {
       snapshot.categories.find((c) => c.slug === targetCategory)?.name ?? targetCategory;
     const residentNote =
       targetCategory === "monthly-pg"
-        ? ` — ${pgOccupied ? "occupied" : "vacant"}${residentName.trim() ? ` by ${residentName.trim()}` : ""}`
+        ? ` — occupied${residentName.trim() ? ` by ${residentName.trim()}` : ""}`
         : "";
     setToast(`Room ${editingRoomNum} category updated to ${newName}${residentNote}.`);
     setEditingRoomNum(null);
@@ -529,7 +527,7 @@ export default function PortalSettingsAndInboxPage() {
                         </span>
                         {item.category.slug === "monthly-pg" && (
                           <p className="mt-1.5 text-[11px] font-semibold text-sand-200">
-                            {item.room.pgOccupied
+                            {item.room.pgOccupied !== false
                               ? `Occupied${item.room.residentName ? ` · ${item.room.residentName}` : ""}`
                               : "Vacant"}
                           </p>
@@ -669,7 +667,7 @@ export default function PortalSettingsAndInboxPage() {
             targetCategory === item.category.slug &&
             (targetCategory !== "monthly-pg" ||
               (residentName.trim() === (item.room.residentName ?? "") &&
-                pgOccupied === Boolean(item.room.pgOccupied)));
+                Boolean(item.room.pgOccupied)));
           return (
             <div
               className="modal-veil fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6"
@@ -738,39 +736,12 @@ export default function PortalSettingsAndInboxPage() {
 
                 {targetCategory === "monthly-pg" && (
                   <div className="mt-4 space-y-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-sand-200">
-                        Occupancy Status
-                      </label>
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        {([
-                          { value: true, label: "Occupied" },
-                          { value: false, label: "Vacant / Available" },
-                        ] as const).map((opt) => (
-                          <button
-                            key={String(opt.value)}
-                            type="button"
-                            onClick={() => {
-                              setPgOccupied(opt.value);
-                              setConfirmArmed(false);
-                            }}
-                            aria-pressed={pgOccupied === opt.value}
-                            className={`rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
-                              pgOccupied === opt.value
-                                ? opt.value
-                                  ? "bg-status-occupied text-[#faf7f2]"
-                                  : "bg-status-available text-[#faf7f2]"
-                                : "border hairline bg-ink-900 text-sand-200 hover:bg-ink-800"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                      <p className="mt-1.5 text-[11px] text-sand-300">
-                        PG occupancy is owner-managed only — it never creates a hotel
-                        check-in, checkout, bill, or rent entry.
-                      </p>
+                    <div className="rounded-xl border border-status-occupied/40 bg-status-occupied/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-sand-200">
+                      <strong className="text-status-occupied">Occupancy: Occupied.</strong>{" "}
+                      A Monthly PG room stays occupied by its resident for as long as it is a
+                      Monthly Room. To free the room, change its category back to AC / Non-AC.
+                      PG occupancy is owner-managed only — it never creates a hotel check-in,
+                      checkout, bill, or rent entry.
                     </div>
                     <div>
                       <label
