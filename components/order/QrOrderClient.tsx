@@ -153,10 +153,9 @@ export default function QrOrderClient({
   const [customerName, setCustomerName] = useState("");
   const [customerNote, setCustomerNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  // Per-cart idempotency key — regenerated after each successful order.
-  const clientTokenRef = useRef<string>(
-    typeof crypto !== "undefined" ? crypto.randomUUID() : `ct-${Date.now()}`
-  );
+  // Per-cart idempotency key — generated lazily on first submit (render must
+  // stay pure), regenerated after each successful order.
+  const clientTokenRef = useRef<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justSubmittedOrder, setJustSubmittedOrder] = useState<string | null>(null);
 
@@ -287,6 +286,12 @@ export default function QrOrderClient({
     if (!cartEntries.length) return;
     setSubmitting(true);
     setErrorMsg(null);
+    if (!clientTokenRef.current) {
+      clientTokenRef.current =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `ct-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+    }
 
     try {
       const res = await fetch("/api/orders", {
