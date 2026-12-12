@@ -505,6 +505,12 @@ function RoomBoardInner() {
                 <h2 className="mt-2 font-display text-3xl text-sand-50">
                   Room {selectedItem.room.number} · {selectedItem.category.name}
                 </h2>
+                {selectedItem.category.slug === "monthly-pg" &&
+                  selectedItem.room.residentName && (
+                    <p className="mt-1 text-sm font-semibold text-gold-300">
+                      Resident: {selectedItem.room.residentName}
+                    </p>
+                  )}
                 <p className="text-xs text-sand-200">
                   {FLOOR_LABELS[selectedItem.room.floor]} ·{" "}
                   {selectedItem.category.slug === "monthly-pg" ? (

@@ -83,6 +83,10 @@ export interface RoomRecord {
   maintenanceIssue?: string;
   maintenanceReportedAt?: string;
   maintenanceReportedBy?: string;
+  /** Monthly Room (PG) only: the long-stay resident's name, set by the owner
+   *  in Settings → Room Configuration. Preserved (not deleted) if the room
+   *  later changes to a regular category, so re-activating PG restores it. */
+  residentName?: string;
   isActive: boolean;
 }
 

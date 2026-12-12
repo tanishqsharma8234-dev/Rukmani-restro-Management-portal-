@@ -320,6 +320,8 @@ export async function POST(req: Request) {
         const result = changeRoomCategoryInStore({
           roomNumber: String(body.roomNumber || ""),
           categorySlug: slug as RoomCategorySlug,
+          residentName:
+            body.residentName !== undefined ? String(body.residentName) : undefined,
           actorName: user.fullName,
           actorRole: user.role,
         });

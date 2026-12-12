@@ -55,6 +55,7 @@ export default function PortalSettingsAndInboxPage() {
   // Room Configuration edit-modal state (owner-only edits)
   const [editingRoomNum, setEditingRoomNum] = useState<string | null>(null);
   const [targetCategory, setTargetCategory] = useState<RoomCategorySlug>("executive-ac");
+  const [residentName, setResidentName] = useState("");
   const [confirmArmed, setConfirmArmed] = useState(false);
 
   // Add new dish state
@@ -69,6 +70,8 @@ export default function PortalSettingsAndInboxPage() {
   function openRoomEditor(roomNumber: string, currentSlug: RoomCategorySlug) {
     setEditingRoomNum(roomNumber);
     setTargetCategory(currentSlug);
+    const current = snapshot?.roomBoard.find((r) => r.room.number === roomNumber);
+    setResidentName(current?.room.residentName ?? "");
     setConfirmArmed(false);
     setErrMsg(null);
   }
@@ -88,6 +91,7 @@ export default function PortalSettingsAndInboxPage() {
       action: "change_room_category",
       roomNumber: editingRoomNum,
       categorySlug: targetCategory,
+      ...(targetCategory === "monthly-pg" ? { residentName } : {}),
     });
     if (!res.ok) {
       setErrMsg(res.error);
@@ -95,7 +99,11 @@ export default function PortalSettingsAndInboxPage() {
     }
     const newName =
       snapshot.categories.find((c) => c.slug === targetCategory)?.name ?? targetCategory;
-    setToast(`Room ${editingRoomNum} category updated to ${newName}.`);
+    const residentNote =
+      targetCategory === "monthly-pg" && residentName.trim()
+        ? ` — resident: ${residentName.trim()}`
+        : "";
+    setToast(`Room ${editingRoomNum} category updated to ${newName}${residentNote}.`);
     setEditingRoomNum(null);
     setConfirmArmed(false);
   }
@@ -517,6 +525,11 @@ export default function PortalSettingsAndInboxPage() {
                               ? "AC"
                               : "Non-AC"}
                         </span>
+                        {item.category.slug === "monthly-pg" && item.room.residentName && (
+                          <p className="mt-1.5 text-[11px] font-semibold text-sand-200">
+                            Resident: {item.room.residentName}
+                          </p>
+                        )}
                       </div>
                       {isOwner && (
                         <button
@@ -648,7 +661,10 @@ export default function PortalSettingsAndInboxPage() {
           if (!item) return null;
           const isOccupiedOrReserved =
             item.derivedStatus === "occupied" || item.derivedStatus === "reserved";
-          const unchanged = targetCategory === item.category.slug;
+          const unchanged =
+            targetCategory === item.category.slug &&
+            (targetCategory !== "monthly-pg" ||
+              residentName.trim() === (item.room.residentName ?? ""));
           return (
             <div
               className="modal-veil fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6"
@@ -714,6 +730,34 @@ export default function PortalSettingsAndInboxPage() {
                     ))}
                   </div>
                 </div>
+
+                {targetCategory === "monthly-pg" && (
+                  <div className="mt-4">
+                    <label
+                      htmlFor="resident-name-input"
+                      className="block text-xs font-semibold text-sand-200"
+                    >
+                      Resident / Occupant Name
+                    </label>
+                    <input
+                      id="resident-name-input"
+                      type="text"
+                      value={residentName}
+                      onChange={(e) => {
+                        setResidentName(e.target.value);
+                        setConfirmArmed(false);
+                      }}
+                      placeholder="Enter the name of the person staying in this room."
+                      maxLength={80}
+                      className="field-input mt-1"
+                      autoComplete="off"
+                    />
+                    <p className="mt-1.5 text-[11px] text-sand-300">
+                      Saved against Room {item.room.number} only — every Monthly PG room
+                      keeps its own resident. Leave blank if not yet assigned.
+                    </p>
+                  </div>
+                )}
 
                 {targetCategory === "monthly-pg" && !unchanged && (
                   <p className="mt-4 rounded-xl border border-gold-500/40 bg-gold-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-gold-300">

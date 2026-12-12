@@ -1924,6 +1924,7 @@ export function updateCategoryTariffInStore(input: {
 export function changeRoomCategoryInStore(input: {
   roomNumber: string;
   categorySlug: RoomCategorySlug;
+  residentName?: string;
   actorName: string;
   actorRole: StaffRole;
 }): { room: RoomRecord; previousSlug: RoomCategorySlug } {
@@ -1936,12 +1937,29 @@ export function changeRoomCategoryInStore(input: {
   if (!category) throw new Error("Unknown room category.");
 
   const previousSlug = room.categorySlug;
-  if (previousSlug === category.slug) {
+  // Resident name is only meaningful (and only editable) for Monthly PG rooms.
+  const nextResident =
+    category.slug === "monthly-pg" && input.residentName !== undefined
+      ? input.residentName.trim() || undefined
+      : room.residentName;
+  const residentChanged = nextResident !== room.residentName;
+
+  if (previousSlug === category.slug && !residentChanged) {
     return { room, previousSlug }; // no-op — nothing to persist
   }
 
-  room.categorySlug = category.slug;
   const prevCat = state.categories.find((c) => c.slug === previousSlug);
+  room.categorySlug = category.slug;
+  room.residentName = nextResident;
+
+  const residentNote =
+    category.slug === "monthly-pg"
+      ? nextResident
+        ? ` Resident: ${nextResident}.`
+        : " Resident name left blank."
+      : room.residentName
+        ? " Previous PG resident name retained on record (not deleted)."
+        : "";
 
   appendAudit(state, {
     actorName: input.actorName,
@@ -1949,7 +1967,7 @@ export function changeRoomCategoryInStore(input: {
     action: "ROOM_CATEGORY_CHANGED",
     entity: "room",
     entityId: room.number,
-    summary: `Changed Room ${room.number} category: ${prevCat?.shortName ?? previousSlug} → ${category.shortName}. Guest, booking & housekeeping records untouched.`,
+    summary: `Changed Room ${room.number} category: ${prevCat?.shortName ?? previousSlug} → ${category.shortName}.${residentNote} Guest, booking & housekeeping records untouched.`,
   });
 
   writePmsState(state);

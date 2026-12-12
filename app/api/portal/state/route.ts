@@ -61,6 +61,7 @@ export async function GET(req: Request) {
       user,
       roomBoard: roomBoard.map((item) => ({
         ...item,
+        room: { ...item.room, residentName: undefined }, // PG resident identity is owner/management information
         activeStay: undefined,
         reservedBooking: undefined,
         unbilledRoomOrdersTotal: 0,
