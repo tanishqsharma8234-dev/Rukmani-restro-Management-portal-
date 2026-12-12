@@ -449,6 +449,17 @@ function RoomBoardInner() {
                               </p>
                             )}
                           </div>
+                        ) : item.pgOccupantName !== undefined || (isMonthly && item.room.pgOccupied) ? (
+                          <div>
+                            <p className="truncate font-semibold text-sand-50">
+                              {item.pgOccupantName || "PG Resident"}
+                            </p>
+                            {!compact && (
+                              <p className="text-[11px] text-sand-200">
+                                Monthly PG · Long-stay occupant
+                              </p>
+                            )}
+                          </div>
                         ) : item.derivedStatus === "cleaning" ? (
                           <p className="font-semibold text-status-cleaning">
                             Tap to Mark Clean →
@@ -466,7 +477,7 @@ function RoomBoardInner() {
                           </div>
                         ) : (
                           <p className="font-medium text-status-available">
-                            Ready for Walk-In →
+                            {isMonthly ? "Vacant — Monthly PG" : "Ready for Walk-In →"}
                           </p>
                         )}
                       </div>
@@ -506,6 +517,7 @@ function RoomBoardInner() {
                   Room {selectedItem.room.number} · {selectedItem.category.name}
                 </h2>
                 {selectedItem.category.slug === "monthly-pg" &&
+                  selectedItem.room.pgOccupied &&
                   selectedItem.room.residentName && (
                     <p className="mt-1 text-sm font-semibold text-gold-300">
                       Resident: {selectedItem.room.residentName}

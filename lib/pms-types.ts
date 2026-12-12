@@ -87,6 +87,11 @@ export interface RoomRecord {
    *  in Settings → Room Configuration. Preserved (not deleted) if the room
    *  later changes to a regular category, so re-activating PG restores it. */
   residentName?: string;
+  /** Monthly Room (PG) only: owner-managed occupancy flag. PG residents are
+   *  long-stay occupants, NOT daily hotel guests — no stay/booking/bill
+   *  records are created for them. Honoured only while categorySlug is
+   *  "monthly-pg"; cleared when the room returns to a regular category. */
+  pgOccupied?: boolean;
   isActive: boolean;
 }
 
@@ -271,6 +276,9 @@ export interface DerivedRoomBoardItem {
   derivedStatus: DerivedRoomStatus;
   activeStay?: StayRecord;
   reservedBooking?: BookingRecord;
+  /** Monthly Room (PG) occupied without a hotel stay: the resident's name,
+   *  surfaced so every board can show the actual occupant. */
+  pgOccupantName?: string;
   unbilledRoomOrdersTotal: number;
 }
 

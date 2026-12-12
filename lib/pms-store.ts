@@ -1022,11 +1022,18 @@ export function deriveRoomBoard(state: PmsState): DerivedRoomBoardItem[] {
 
       let derivedStatus: DerivedRoomStatus = "available";
       let reservedBooking: BookingRecord | undefined;
+      let pgOccupantName: string | undefined;
 
       if (room.maintenanceIssue) {
         derivedStatus = "maintenance";
       } else if (activeStay) {
         derivedStatus = "occupied";
+      } else if (room.categorySlug === "monthly-pg" && room.pgOccupied) {
+        // Monthly Room (PG): owner-managed long-stay occupancy. No stay,
+        // booking, or bill is involved — the room is simply OCCUPIED by the
+        // named resident until the owner marks it vacant in Settings.
+        derivedStatus = "occupied";
+        pgOccupantName = room.residentName;
       } else if (room.housekeeping === "dirty") {
         derivedStatus = "cleaning";
       } else if (room.housekeeping === "cleaning") {
@@ -1057,6 +1064,7 @@ export function deriveRoomBoard(state: PmsState): DerivedRoomBoardItem[] {
         derivedStatus,
         activeStay,
         reservedBooking,
+        pgOccupantName,
         unbilledRoomOrdersTotal,
       };
     });
@@ -1925,6 +1933,7 @@ export function changeRoomCategoryInStore(input: {
   roomNumber: string;
   categorySlug: RoomCategorySlug;
   residentName?: string;
+  pgOccupied?: boolean;
   actorName: string;
   actorRole: StaffRole;
 }): { room: RoomRecord; previousSlug: RoomCategorySlug } {
@@ -1937,28 +1946,36 @@ export function changeRoomCategoryInStore(input: {
   if (!category) throw new Error("Unknown room category.");
 
   const previousSlug = room.categorySlug;
-  // Resident name is only meaningful (and only editable) for Monthly PG rooms.
+  // Resident name & occupancy are only meaningful (and only editable) for
+  // Monthly PG rooms. Occupancy is owner-managed: it never creates stays,
+  // bookings, bills, or rent entries.
   const nextResident =
     category.slug === "monthly-pg" && input.residentName !== undefined
       ? input.residentName.trim() || undefined
       : room.residentName;
+  const nextOccupied =
+    category.slug === "monthly-pg"
+      ? input.pgOccupied !== undefined
+        ? Boolean(input.pgOccupied)
+        : Boolean(room.pgOccupied)
+      : false; // leaving Monthly PG clears the PG occupancy flag
   const residentChanged = nextResident !== room.residentName;
+  const occupiedChanged = nextOccupied !== Boolean(room.pgOccupied);
 
-  if (previousSlug === category.slug && !residentChanged) {
+  if (previousSlug === category.slug && !residentChanged && !occupiedChanged) {
     return { room, previousSlug }; // no-op — nothing to persist
   }
 
   const prevCat = state.categories.find((c) => c.slug === previousSlug);
   room.categorySlug = category.slug;
   room.residentName = nextResident;
+  room.pgOccupied = nextOccupied || undefined;
 
   const residentNote =
     category.slug === "monthly-pg"
-      ? nextResident
-        ? ` Resident: ${nextResident}.`
-        : " Resident name left blank."
+      ? `${nextOccupied ? " OCCUPIED" : " VACANT"}${nextResident ? ` — Resident: ${nextResident}` : " — no resident name"}.`
       : room.residentName
-        ? " Previous PG resident name retained on record (not deleted)."
+        ? " Previous PG resident name retained on record (not deleted); PG occupancy cleared."
         : "";
 
   appendAudit(state, {

@@ -56,6 +56,7 @@ export default function PortalSettingsAndInboxPage() {
   const [editingRoomNum, setEditingRoomNum] = useState<string | null>(null);
   const [targetCategory, setTargetCategory] = useState<RoomCategorySlug>("executive-ac");
   const [residentName, setResidentName] = useState("");
+  const [pgOccupied, setPgOccupied] = useState(false);
   const [confirmArmed, setConfirmArmed] = useState(false);
 
   // Add new dish state
@@ -72,6 +73,7 @@ export default function PortalSettingsAndInboxPage() {
     setTargetCategory(currentSlug);
     const current = snapshot?.roomBoard.find((r) => r.room.number === roomNumber);
     setResidentName(current?.room.residentName ?? "");
+    setPgOccupied(Boolean(current?.room.pgOccupied));
     setConfirmArmed(false);
     setErrMsg(null);
   }
@@ -91,7 +93,7 @@ export default function PortalSettingsAndInboxPage() {
       action: "change_room_category",
       roomNumber: editingRoomNum,
       categorySlug: targetCategory,
-      ...(targetCategory === "monthly-pg" ? { residentName } : {}),
+      ...(targetCategory === "monthly-pg" ? { residentName, pgOccupied } : {}),
     });
     if (!res.ok) {
       setErrMsg(res.error);
@@ -100,8 +102,8 @@ export default function PortalSettingsAndInboxPage() {
     const newName =
       snapshot.categories.find((c) => c.slug === targetCategory)?.name ?? targetCategory;
     const residentNote =
-      targetCategory === "monthly-pg" && residentName.trim()
-        ? ` — resident: ${residentName.trim()}`
+      targetCategory === "monthly-pg"
+        ? ` — ${pgOccupied ? "occupied" : "vacant"}${residentName.trim() ? ` by ${residentName.trim()}` : ""}`
         : "";
     setToast(`Room ${editingRoomNum} category updated to ${newName}${residentNote}.`);
     setEditingRoomNum(null);
@@ -525,9 +527,11 @@ export default function PortalSettingsAndInboxPage() {
                               ? "AC"
                               : "Non-AC"}
                         </span>
-                        {item.category.slug === "monthly-pg" && item.room.residentName && (
+                        {item.category.slug === "monthly-pg" && (
                           <p className="mt-1.5 text-[11px] font-semibold text-sand-200">
-                            Resident: {item.room.residentName}
+                            {item.room.pgOccupied
+                              ? `Occupied${item.room.residentName ? ` · ${item.room.residentName}` : ""}`
+                              : "Vacant"}
                           </p>
                         )}
                       </div>
@@ -664,7 +668,8 @@ export default function PortalSettingsAndInboxPage() {
           const unchanged =
             targetCategory === item.category.slug &&
             (targetCategory !== "monthly-pg" ||
-              residentName.trim() === (item.room.residentName ?? ""));
+              (residentName.trim() === (item.room.residentName ?? "") &&
+                pgOccupied === Boolean(item.room.pgOccupied)));
           return (
             <div
               className="modal-veil fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6"
@@ -732,30 +737,66 @@ export default function PortalSettingsAndInboxPage() {
                 </div>
 
                 {targetCategory === "monthly-pg" && (
-                  <div className="mt-4">
-                    <label
-                      htmlFor="resident-name-input"
-                      className="block text-xs font-semibold text-sand-200"
-                    >
-                      Resident / Occupant Name
-                    </label>
-                    <input
-                      id="resident-name-input"
-                      type="text"
-                      value={residentName}
-                      onChange={(e) => {
-                        setResidentName(e.target.value);
-                        setConfirmArmed(false);
-                      }}
-                      placeholder="Enter the name of the person staying in this room."
-                      maxLength={80}
-                      className="field-input mt-1"
-                      autoComplete="off"
-                    />
-                    <p className="mt-1.5 text-[11px] text-sand-300">
-                      Saved against Room {item.room.number} only — every Monthly PG room
-                      keeps its own resident. Leave blank if not yet assigned.
-                    </p>
+                  <div className="mt-4 space-y-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-sand-200">
+                        Occupancy Status
+                      </label>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        {([
+                          { value: true, label: "Occupied" },
+                          { value: false, label: "Vacant / Available" },
+                        ] as const).map((opt) => (
+                          <button
+                            key={String(opt.value)}
+                            type="button"
+                            onClick={() => {
+                              setPgOccupied(opt.value);
+                              setConfirmArmed(false);
+                            }}
+                            aria-pressed={pgOccupied === opt.value}
+                            className={`rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                              pgOccupied === opt.value
+                                ? opt.value
+                                  ? "bg-status-occupied text-[#faf7f2]"
+                                  : "bg-status-available text-[#faf7f2]"
+                                : "border hairline bg-ink-900 text-sand-200 hover:bg-ink-800"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-sand-300">
+                        PG occupancy is owner-managed only — it never creates a hotel
+                        check-in, checkout, bill, or rent entry.
+                      </p>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="resident-name-input"
+                        className="block text-xs font-semibold text-sand-200"
+                      >
+                        Resident / Occupant Name
+                      </label>
+                      <input
+                        id="resident-name-input"
+                        type="text"
+                        value={residentName}
+                        onChange={(e) => {
+                          setResidentName(e.target.value);
+                          setConfirmArmed(false);
+                        }}
+                        placeholder="Enter the name of the person staying in this room."
+                        maxLength={80}
+                        className="field-input mt-1"
+                        autoComplete="off"
+                      />
+                      <p className="mt-1.5 text-[11px] text-sand-300">
+                        Saved against Room {item.room.number} only — every Monthly PG room
+                        keeps its own resident. Leave blank if not yet assigned.
+                      </p>
+                    </div>
                   </div>
                 )}
 

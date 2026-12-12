@@ -314,11 +314,15 @@ export default function PortalDashboard() {
                 <p className="mt-0.5 truncate text-[11px] font-medium">
                   {item.activeStay
                     ? item.activeStay.guestName
-                    : item.derivedStatus === "cleaning"
-                      ? "Needs Clean"
-                      : item.reservedBooking
-                        ? item.reservedBooking.guestName
-                        : "Ready"}
+                    : item.pgOccupantName || (item.category.slug === "monthly-pg" && item.room.pgOccupied)
+                      ? (item.pgOccupantName ?? "PG Resident")
+                      : item.derivedStatus === "cleaning"
+                        ? "Needs Clean"
+                        : item.reservedBooking
+                          ? item.reservedBooking.guestName
+                          : item.category.slug === "monthly-pg"
+                            ? "Vacant (PG)"
+                            : "Ready"}
                 </p>
               </Link>
             );

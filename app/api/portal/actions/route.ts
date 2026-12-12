@@ -322,6 +322,8 @@ export async function POST(req: Request) {
           categorySlug: slug as RoomCategorySlug,
           residentName:
             body.residentName !== undefined ? String(body.residentName) : undefined,
+          pgOccupied:
+            body.pgOccupied !== undefined ? Boolean(body.pgOccupied) : undefined,
           actorName: user.fullName,
           actorRole: user.role,
         });
