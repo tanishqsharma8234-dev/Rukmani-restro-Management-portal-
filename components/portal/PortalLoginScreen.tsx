@@ -7,8 +7,12 @@ import {
   ArrowRight,
   ChefHat,
   ClipboardList,
+  Eye,
+  EyeOff,
   ExternalLink,
+  Loader2,
   Lock,
+  LockKeyhole,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -75,8 +79,10 @@ export default function PortalLoginScreen({
 }) {
   const [selectedRole, setSelectedRole] = useState<StaffRole | null>(null);
   const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [loadingRole, setLoadingRole] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [shakeKey, setShakeKey] = useState(0);
   const [cookieBlockedLanding, setCookieBlockedLanding] = useState<string | null>(null);
   const router = useRouter();
 
@@ -105,13 +111,22 @@ export default function PortalLoginScreen({
   function selectStation(role: StaffRole) {
     setSelectedRole(role);
     setPin("");
+    setShowPin(false);
     setError(null);
     setCookieBlockedLanding(null);
+  }
+
+  function rejectPin(message: string) {
+    setError(message);
+    setPin("");
+    setLoadingRole(null);
+    setShakeKey((k) => k + 1); // retrigger the shake animation
   }
 
   async function submitPin(role: StaffRole) {
     if (pin.length !== 4) {
       setError("Enter your 4-digit station PIN.");
+      setShakeKey((k) => k + 1);
       return;
     }
     setError(null);
@@ -125,9 +140,7 @@ export default function PortalLoginScreen({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Incorrect PIN. Please try again.");
-        setPin("");
-        setLoadingRole(null);
+        rejectPin(data.error || "Incorrect PIN. Please try again.");
         return;
       }
       if (data?.sessionToken) {
@@ -135,13 +148,37 @@ export default function PortalLoginScreen({
       }
       await verifySessionAndNavigate(ROLE_LANDINGS[role]);
     } catch {
-      setError("Network error while signing in.");
-      setLoadingRole(null);
+      rejectPin("Network error while signing in.");
     }
   }
 
   return (
-    <div className="min-h-screen bg-ink-950 px-4 py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-ink-950 px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+      {/* Component-scoped micro-animations (prefixed pls- — no global CSS touched) */}
+      <style>{`
+        @keyframes pls-shake {
+          0%, 100% { transform: translateX(0); }
+          20% { transform: translateX(-7px); }
+          40% { transform: translateX(6px); }
+          60% { transform: translateX(-4px); }
+          80% { transform: translateX(3px); }
+        }
+        .pls-shake { animation: pls-shake 360ms ease; }
+        @keyframes pls-pin-in {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .pls-pin-panel { animation: pls-pin-in 220ms ease; }
+        @keyframes pls-card-in {
+          from { opacity: 0; transform: translateY(10px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .pls-card { animation: pls-card-in 320ms ease both; }
+        @media (prefers-reduced-motion: reduce) {
+          .pls-shake, .pls-pin-panel, .pls-card { animation: none !important; }
+        }
+      `}</style>
+
       <div className="mx-auto max-w-3xl">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b hairline pb-6">
           <div>
@@ -154,7 +191,7 @@ export default function PortalLoginScreen({
           </div>
           <Link
             href="/"
-            className="rounded-full border hairline bg-ink-900 px-4 py-2 text-xs font-semibold text-sand-200 hover:bg-ink-800"
+            className="rounded-full border hairline bg-ink-900 px-4 py-2 text-xs font-semibold text-sand-200 shadow-[var(--shadow-card)] transition hover:-translate-y-px hover:border-gold-500/50 hover:text-sand-50"
           >
             ← Back to Public Website
           </Link>
@@ -178,7 +215,7 @@ export default function PortalLoginScreen({
               href={cookieBlockedLanding}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-xs font-semibold text-[#faf7f2] hover:bg-gold-600"
+              className="inline-flex items-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-xs font-semibold text-[#faf7f2] transition hover:bg-gold-600"
             >
               Open Portal in New Tab
               <ExternalLink className="h-3.5 w-3.5" />
@@ -195,30 +232,50 @@ export default function PortalLoginScreen({
           </div>
 
           {error && (
-            <p className="mt-4 rounded-xl border border-status-cleaning/40 bg-status-cleaning/10 px-3 py-2 text-xs text-status-cleaning">
+            <p
+              role="alert"
+              aria-live="polite"
+              className="mt-4 flex items-center gap-2 rounded-xl border border-status-cleaning/40 bg-status-cleaning/10 px-4 py-2.5 text-xs font-semibold text-status-cleaning"
+            >
+              <ShieldAlert className="h-4 w-4 shrink-0" />
               {error}
             </p>
           )}
 
-          <div className="mt-4 space-y-4">
-            {QUICK_ROLES.map((r) => {
+          <div className="mt-5 space-y-4">
+            {QUICK_ROLES.map((r, i) => {
               const Icon = r.icon;
               const busy = loadingRole === r.role;
               const selected = selectedRole === r.role;
               return (
                 <div
                   key={r.role}
-                  className={`flex flex-col justify-between gap-4 rounded-2xl border bg-ink-900 p-5 transition sm:flex-row sm:items-center ${
-                    selected ? "border-gold-500/60" : "hairline"
+                  style={{ animationDelay: `${i * 55}ms` }}
+                  className={`pls-card flex flex-col justify-between gap-5 rounded-[1.25rem] border bg-ink-900 p-5 shadow-[var(--shadow-card)] transition duration-200 sm:flex-row sm:items-center sm:p-6 ${
+                    selected
+                      ? "border-gold-500/60 shadow-[var(--shadow-lifted)]"
+                      : "hairline hover:-translate-y-px hover:border-gold-500/45 hover:shadow-[var(--shadow-lifted)]"
                   }`}
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <Icon className="h-4 w-4 text-gold-400" />
-                      <h3 className="font-display text-xl text-sand-50">{r.title}</h3>
+                  <div className="flex min-w-0 items-start gap-4">
+                    <span
+                      className={`mt-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition ${
+                        selected
+                          ? "border-gold-500/40 bg-gold-500/15"
+                          : "border-gold-500/20 bg-gold-500/10"
+                      }`}
+                    >
+                      <Icon className="h-5 w-5 text-gold-400" />
+                    </span>
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="font-display text-xl leading-snug text-sand-50">
+                        {r.title}
+                      </h3>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-gold-300">
+                        {r.person}
+                      </p>
+                      <p className="text-xs leading-relaxed text-sand-200">{r.access}</p>
                     </div>
-                    <p className="text-xs font-semibold text-gold-300">{r.person}</p>
-                    <p className="text-xs leading-relaxed text-sand-200">{r.access}</p>
                   </div>
 
                   {selected ? (
@@ -227,40 +284,86 @@ export default function PortalLoginScreen({
                         e.preventDefault();
                         void submitPin(r.role);
                       }}
-                      className="flex shrink-0 items-center gap-2"
+                      className="pls-pin-panel w-full shrink-0 sm:w-auto"
                     >
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        autoFocus
-                        maxLength={4}
-                        value={pin}
-                        onChange={(e) =>
-                          setPin(e.target.value.replace(/\D/g, "").slice(0, 4))
-                        }
-                        placeholder="PIN"
-                        aria-label={`${r.title} 4-digit PIN`}
-                        className="w-24 rounded-xl border hairline bg-ink-950 px-3 py-2.5 text-center text-lg font-bold tracking-[0.35em] text-sand-50 placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-sand-300"
-                      />
-                      <button
-                        type="submit"
-                        disabled={Boolean(loadingRole) || pin.length !== 4}
-                        className="inline-flex items-center justify-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-xs font-semibold text-[#faf7f2] transition hover:bg-gold-600 disabled:opacity-50"
+                      <label
+                        htmlFor={`pin-${r.role}`}
+                        className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-sand-300"
                       >
-                        {busy ? "Verifying…" : "Unlock"}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
+                        <LockKeyhole className="h-3.5 w-3.5 text-gold-400" />
+                        Station PIN
+                        <span className="font-normal normal-case tracking-normal text-sand-300/80">
+                          · 4 digits
+                        </span>
+                      </label>
+                      <div
+                        key={shakeKey}
+                        className={`flex items-center gap-2.5 ${error && pin.length === 0 ? "pls-shake" : ""}`}
+                      >
+                        <div className="relative flex-1 sm:w-44 sm:flex-none">
+                          <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-sand-300" />
+                          <input
+                            id={`pin-${r.role}`}
+                            type={showPin ? "text" : "password"}
+                            inputMode="numeric"
+                            autoComplete="off"
+                            autoFocus
+                            maxLength={4}
+                            value={pin}
+                            disabled={busy}
+                            onChange={(e) =>
+                              setPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+                            }
+                            placeholder="••••"
+                            aria-label={`${r.title} 4-digit PIN`}
+                            className={`h-12 w-full rounded-xl border bg-ink-950 pl-10 pr-10 text-center text-lg font-bold tracking-[0.4em] text-sand-50 shadow-inner transition placeholder:text-sm placeholder:font-normal placeholder:tracking-[0.2em] placeholder:text-sand-300/70 focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                              error && pin.length === 0
+                                ? "border-status-cleaning/60 focus:border-status-cleaning focus:ring-status-cleaning/25"
+                                : "hairline hover:border-ink-600 focus:border-gold-500 focus:ring-gold-500/25"
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onClick={() => setShowPin((v) => !v)}
+                            aria-label={showPin ? "Hide PIN" : "Show PIN"}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-sand-300 transition hover:text-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-500/30"
+                          >
+                            {showPin ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={Boolean(loadingRole) || pin.length !== 4}
+                          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-gold-500 px-6 text-sm font-semibold text-[#faf7f2] shadow-[var(--shadow-card)] transition hover:-translate-y-px hover:bg-gold-600 hover:shadow-[var(--shadow-lifted)] focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:ring-offset-2 focus:ring-offset-ink-900 active:translate-y-0 disabled:translate-y-0 disabled:opacity-50 disabled:shadow-none"
+                        >
+                          {busy ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Verifying…
+                            </>
+                          ) : (
+                            <>
+                              Unlock
+                              <ArrowRight className="h-4 w-4" />
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </form>
                   ) : (
                     <button
                       type="button"
                       disabled={Boolean(loadingRole)}
                       onClick={() => selectStation(r.role)}
-                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border hairline bg-ink-950 px-5 py-2.5 text-xs font-semibold text-sand-200 transition hover:bg-ink-800 disabled:opacity-50"
+                      className="group inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-full border hairline bg-ink-950 px-5 py-2.5 text-xs font-semibold text-sand-200 transition hover:border-gold-500/50 hover:text-sand-50 focus:outline-none focus:ring-2 focus:ring-gold-500/30 disabled:opacity-50 sm:self-center"
                     >
                       Enter as {r.title.split(" ")[0]}
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                     </button>
                   )}
                 </div>
